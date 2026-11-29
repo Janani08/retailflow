@@ -15,7 +15,7 @@ The goal is to develop a reproducible data pipeline that supports historical ana
 
 ## Architecture
 
-**Planned pipeline:**
+**Target pipeline architecture:**
 
 ```text
 UCI Online Retail II dataset
@@ -37,8 +37,10 @@ Data Vault 2.0
 Analytics Data Marts
          |
          v
-Business Analytics
+Analytics-Ready Datasets
 ```
+
+The implemented reporting layer combines transaction-level data with existing Data Vault Hubs and Links through a shared intermediate model. All six analytics marts consume this model. Further historical integration through the Satellites remains an architectural enhancement.
 
 Automated dbt validation and testing are implemented using GitHub Actions CI, with model builds executed in an isolated Snowflake CI schema.
 
@@ -78,7 +80,7 @@ Automated dbt validation and testing are implemented using GitHub Actions CI, wi
 - Built six analytics marts: daily sales, monthly sales, product sales, customer sales, country sales, and invoice summaries.
 - Implemented automated dbt tests for key fields and uniqueness constraints.
 - Added sales reconciliation tests across staging, daily, and monthly models.
-- Successfully built all 15 dbt models and passed 18 automated data quality tests.
+- Successfully built all 15 original dbt models and passed 18 automated data quality tests.
 
 **Phase 5 — Ingestion Monitoring and Recovery**
 
@@ -97,6 +99,14 @@ Automated dbt validation and testing are implemented using GitHub Actions CI, wi
 - Created a dedicated Snowflake service user and restricted CI role, using RSA key-pair authentication and GitHub repository secrets.
 - Configured dbt to build models and execute tests in the isolated `RETAILFLOW_DB.RETAILFLOW_CI` schema, without modifying the existing development schemas.
 - Verified successful execution of both GitHub Actions jobs: offline dbt validation and Snowflake-backed dbt build and testing.
+
+**Phase 7 — Data Vault Integration with Analytics Marts**
+
+- Added a transaction-detail model that stores identical transaction-line values with their occurrence counts, preserving repeated records without applying unsupported within-source deduplication.
+- Implemented a shared reporting model, `int_vault_sales`, combining transaction details with existing Data Vault Hubs and the Invoice–Product Link.
+- Updated all six analytics marts to consume the shared Vault-integrated reporting model.
+- Added automated reconciliation of transaction counts, net sales, and gross sales against cleaned staging data.
+- Verified successful execution of the integrated models and automated tests through GitHub Actions CI.
 
 ### Initial Data Quality Findings
 
@@ -126,23 +136,55 @@ A source-aware deduplication rule was implemented in dbt staging, retaining the 
 
 The downstream dbt models were rebuilt and all existing tests passed.
 
-## Planned Development
+### Within-Source Duplicate Handling
 
-- [x] Initial dataset exploration
-- [x] Snowflake database setup
-- [x] Initial CSV data loading
-- [x] Preliminary data profiling
-- [x] Automated Python ingestion (bulk loader)
-- [x] dbt staging transformations
-- [x] Data Vault 2.0 modeling (initial implementation)
-- [x] Analytics data marts
-- [x] Automated data quality tests (initial suite)
-- [x] Ingestion audit logging and basic failure handling
-- [ ] Final Data Vault historical and edge-case validation
-- [ ] Comprehensive ingestion recovery validation
-- [x] GitHub Actions CI
-- [ ] Power BI dashboard
-- [ ] End-to-end reproducibility verification
+Further investigation identified identical transaction records within individual source files. Since the dataset does not provide unique transaction-line identifiers, these records cannot be reliably classified as accidental duplicates or separate transactions.
+
+RetailFlow therefore preserves repeated records within the retained source rather than applying unsupported deduplication rules. The Vault-integrated reporting model preserves their occurrence counts so that transaction volumes and financial measures remain consistent with cleaned staging data.
+
+**Engineering decision:** Deduplication is limited to the validated cross-file overlap. Identical records within a retained source are preserved unless additional source-system evidence establishes that they are erroneous.
+
+### Vault Integration Reconciliation
+
+The integrated reporting model was validated against the existing staging baseline:
+
+| Metric | Verified value |
+|---|---:|
+| Cleaned transaction lines | 1,044,848 |
+| Net sales | £18,909,762.10 |
+| Gross sales | £20,533,741.90 |
+
+An automated dbt reconciliation test compares these measures between staging and the Vault-integrated reporting model. The test passed in GitHub Actions CI.
+
+## Implementation Status
+
+**Core data engineering pipeline implemented and validated.**
+
+RetailFlow includes automated ingestion, incremental Data Vault 2.0 models, six analytics marts, data quality testing, ingestion monitoring, and verified GitHub Actions CI.
+
+### Completed Implementation
+
+- [x] Data exploration, profiling, and Snowflake warehouse setup
+- [x] Automated Python ingestion of over 1 million retail records
+- [x] Standardized dbt staging transformations and source-aware deduplication
+- [x] Incremental Data Vault 2.0 modeling with Hubs, Links, and historized Satellites
+- [x] Six analytics data marts covering sales, customers, products, invoices, and geography
+- [x] Shared Vault-integrated reporting model consumed by all six marts
+- [x] Automated dbt data quality tests and sales reconciliation
+- [x] SHA-256 file hashing, ingestion audit logging, duplicate-file prevention, and basic failure handling
+- [x] GitHub Actions CI with secure Snowflake authentication and isolated model builds
+- [x] Documented within-source duplicate handling policy
+
+### Further Enhancements
+
+The core pipeline is implemented and has passed automated build and data quality checks. Further improvements focus on:
+
+- **Historical validation:** Expanding tests for late-arriving records, attribute changes, and timestamp conflicts in Data Vault Satellites.
+- **Historical reporting integration:** Extending the Vault-integrated reporting layer to incorporate historized Satellite attributes where required.
+- **Ingestion resilience:** Strengthening recovery behavior for interrupted loads, changed files, and concurrent execution.
+- **Reproducibility:** Verifying complete setup and execution from a clean environment using documented instructions.
+- **Duplicate monitoring:** Adding non-destructive duplicate flagging and occurrence-count reporting for repeated records within source files.
+- **Business intelligence:** Extending the analytics layer with Power BI reporting.
 
 ## Repository Structure
 
@@ -166,9 +208,12 @@ retailflow/
 │   ├── models/
 │   │   ├── staging/
 │   │   ├── data_vault/
+│   │   │   └── vault_sales_lines.sql
 │   │   └── marts/
+│   │       └── int_vault_sales.sql
 │   ├── macros/
 │   └── tests/
+│       └── assert_vault_sales_reconciliation.sql
 ├── .gitignore
 └── README.md
 ```
@@ -219,8 +264,8 @@ Dataset credit belongs to the original creators and UCI Machine Learning Reposit
 
 ## Project Status
 
-**In development — Phases 1–6 implemented.**
+**Core pipeline operational — ongoing engineering enhancements.**
 
-RetailFlow currently includes automated Snowflake ingestion, dbt staging transformations, incremental Data Vault models, six analytics data marts, automated data quality tests, cross-file deduplication, ingestion audit logging, and verified GitHub Actions CI.
+RetailFlow includes automated Snowflake ingestion, dbt staging transformations, incremental Data Vault 2.0 models, six Vault-integrated analytics marts, automated data quality tests, source-aware deduplication, ingestion audit logging, and verified GitHub Actions CI.
 
-Power BI reporting, final historical validation, comprehensive ingestion recovery testing, and end-to-end reproducibility verification remain upcoming milestones.
+The pipeline provides curated datasets for downstream analytical use. Additional engineering improvements focus on historical validation, ingestion resilience, reproducibility, and reporting.
