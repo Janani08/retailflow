@@ -1,0 +1,93 @@
+
+name: RetailFlow dbt CI
+
+on:
+  pull_request:
+    paths:
+      - 'retailflow_dbt/**'
+      - '.github/workflows/dbt-ci.yml'
+      - '.github/dbt/profiles.yml'
+      - 'requirements-ci.txt'
+  push:
+    branches: [main]
+    paths:
+      - 'retailflow_dbt/**'
+      - '.github/workflows/dbt-ci.yml'
+      - '.github/dbt/profiles.yml'
+      - 'requirements-ci.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailflow-dbt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate dbt project (offline)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: retailflow_dbt
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}/.github/dbt
+      SNOWFLAKE_ACCOUNT: placeholder
+      SNOWFLAKE_USER: placeholder
+      SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/placeholder_key.p8
+      DBT_ENV_SECRET_SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: placeholder
+      SNOWFLAKE_WAREHOUSE: placeholder
+      SNOWFLAKE_ROLE: placeholder
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install dbt Snowflake adapter
+        run: python -m pip install -r ../requirements-ci.txt
+      - name: Parse dbt project
+        run: dbt parse --target ci
+
+  build:
+    name: Build and test in isolated Snowflake CI schema
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: retailflow_dbt
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}/.github/dbt
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/retailflow_ci_key.p8
+      DBT_ENV_SECRET_SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install dbt Snowflake adapter
+        run: python -m pip install -r ../requirements-ci.txt
+      - name: Write Snowflake private key to temporary file
+        env:
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$SNOWFLAKE_PRIVATE_KEY_PATH"
+      - name: Validate Snowflake connection
+        run: dbt debug --target ci
+      - name: Build models and run all dbt tests
+        run: dbt build --target ci

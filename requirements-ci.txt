@@ -1,0 +1,2 @@
+# CI-only dbt runtime. Keeps the adapter compatible with dbt Core.
+dbt-snowflake>=1.10,<1.11
