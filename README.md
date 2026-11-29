@@ -3,7 +3,7 @@
 
 An end-to-end retail data engineering project using real transactional data to explore cloud data warehousing, historical data modeling, and automated data quality testing.
 
-**Tech Stack:** Python · SQL · Snowflake · dbt · Data Vault 2.0 · Git · GitHub Actions (planned) · Power BI (planned)
+**Tech Stack:** Python · SQL · Snowflake · dbt · Data Vault 2.0 · Git · GitHub Actions CI · Power BI (planned)
 
 ## Project Overview
 
@@ -40,7 +40,7 @@ Analytics Data Marts
 Business Analytics
 ```
 
-Automated testing and CI will be added using GitHub Actions.
+Automated dbt validation and testing are implemented using GitHub Actions CI, with model builds executed in an isolated Snowflake CI schema.
 
 ## Current Implementation
 
@@ -90,6 +90,14 @@ Automated testing and CI will be added using GitHub Actions.
 
 **Remaining limitations:** Complete late-arriving-data validation, concurrent ingestion handling, and comprehensive failure recovery remain unfinished.
 
+**Phase 6 — GitHub Actions Continuous Integration**
+
+- Implemented GitHub Actions CI to automatically validate the dbt project when relevant changes are pushed to `main`.
+- Configured offline dbt parsing for pull requests and Snowflake-backed model builds and tests for pushes to `main` and manually triggered runs.
+- Created a dedicated Snowflake service user and restricted CI role, using RSA key-pair authentication and GitHub repository secrets.
+- Configured dbt to build models and execute tests in the isolated `RETAILFLOW_DB.RETAILFLOW_CI` schema, without modifying the existing development schemas.
+- Verified successful execution of both GitHub Actions jobs: offline dbt validation and Snowflake-backed dbt build and testing.
+
 ### Initial Data Quality Findings
 
 | Metric | Value |
@@ -132,7 +140,7 @@ The downstream dbt models were rebuilt and all existing tests passed.
 - [x] Ingestion audit logging and basic failure handling
 - [ ] Final Data Vault historical and edge-case validation
 - [ ] Comprehensive ingestion recovery validation
-- [ ] GitHub Actions CI
+- [x] GitHub Actions CI
 - [ ] Power BI dashboard
 - [ ] End-to-end reproducibility verification
 
@@ -140,6 +148,12 @@ The downstream dbt models were rebuilt and all existing tests passed.
 
 ```text
 retailflow/
+├── .github/
+│   ├── workflows/
+│   │   └── dbt-ci.yml
+│   └── dbt/
+│       └── profiles.yml
+├── requirements-ci.txt
 ├── explore_data.py
 ├── prepare_data.py
 ├── test_snowflake_connection.py
@@ -205,8 +219,8 @@ Dataset credit belongs to the original creators and UCI Machine Learning Reposit
 
 ## Project Status
 
-**In development — Phases 1–5 implemented.**
+**In development — Phases 1–6 implemented.**
 
-RetailFlow currently includes automated Snowflake ingestion, dbt staging transformations, incremental Data Vault models, six analytics data marts, automated data quality tests, cross-file deduplication, and ingestion audit logging.
+RetailFlow currently includes automated Snowflake ingestion, dbt staging transformations, incremental Data Vault models, six analytics data marts, automated data quality tests, cross-file deduplication, ingestion audit logging, and verified GitHub Actions CI.
 
-GitHub Actions CI, Power BI reporting, final historical validation, comprehensive ingestion recovery testing, and end-to-end reproducibility verification remain upcoming milestones.
+Power BI reporting, final historical validation, comprehensive ingestion recovery testing, and end-to-end reproducibility verification remain upcoming milestones.
