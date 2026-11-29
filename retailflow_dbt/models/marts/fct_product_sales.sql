@@ -25,7 +25,7 @@ SELECT
 
     SUM(s.line_amount) AS net_sales
 
-FROM {{ ref('stg_sales') }} s
+FROM {{ ref('int_vault_sales') }} s
 JOIN {{ ref('hub_product') }} p
     ON SHA2(s.product_id, 256) = p.product_hk
 

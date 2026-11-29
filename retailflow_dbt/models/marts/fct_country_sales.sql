@@ -21,5 +21,5 @@ SELECT
 
     SUM(line_amount) AS net_sales
 
-FROM {{ ref('stg_sales') }}
+FROM {{ ref('int_vault_sales') }}
 GROUP BY 1

@@ -23,7 +23,7 @@ SELECT
 
     SUM(s.line_amount) AS net_sales
 
-FROM {{ ref('stg_sales') }} s
+FROM {{ ref('int_vault_sales') }} s
 JOIN {{ ref('hub_customer') }} c
     ON SHA2(s.customer_id, 256) = c.customer_hk
 
