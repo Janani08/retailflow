@@ -38,46 +38,38 @@ RetailFlow processes the [UCI Online Retail II dataset](https://archive.ics.uci.
 
 The pipeline preserves raw records, resolves verified overlap between the two source files, and transforms the curated data into a historized Data Vault and six downstream analytics marts. It combines source transaction measures with Vault entities and historical attributes without duplicating sales lines or changing reconciled financial totals.
 
-### Architecture
 
-```text
-UCI Online Retail II (two source files)
-                 |
-                 v
-       Python bulk ingestion
-      (hashing, load audit)
-                 |
-                 v
-          Snowflake RAW
-                 |
-                 v
-      dbt staging and cleansing
-    (cross-file deduplication)
-                 |
-           +-----+------+
-           |            |
-           v            v
-   Data Vault 2.0   Transaction-detail
-   3 Hubs           vault_sales_lines
-   2 Links          (occurrence counts)
-   3 Satellites           |
-           |              |
-           +------+-------+
-                  |
-                  v
-            int_vault_sales
-      (historical lookups, ambiguity flags,
-       original transaction measures preserved)
-                  |
-                  v
-          Six analytics marts
-   Daily | Monthly | Product | Customer
-           Country | Invoice
-                  |
-                  v
-       Analytics-ready Snowflake views/tables
+## Architecture
 
-GitHub Actions CI --> dbt parse + isolated Snowflake build/test
+```mermaid
+flowchart TD
+    A["UCI Online Retail II<br/>1,067,371 raw records"]
+    B["Python Ingestion<br/>SHA-256 · Audit Logging"]
+    C[("Snowflake RAW")]
+    D["dbt Staging<br/>Standardization · Deduplication"]
+    E["Data Vault 2.0<br/>3 Hubs · 2 Links · 3 Satellites"]
+    F["Transaction Detail<br/>vault_sales_lines"]
+    G["Shared Reporting Layer<br/>int_vault_sales"]
+    H["6 Analytics Marts<br/>Sales · Products · Customers · Invoices"]
+    I["GitHub Actions CI<br/>dbt Validation · Snowflake Builds & Tests"]
+
+    A --> B --> C --> D
+    D --> E
+    D --> F
+    E --> G
+    F --> G
+    G --> H
+    I -.-> G
+
+    classDef source fill:#E8F2FF,stroke:#3679C7,color:#173B65
+    classDef vault fill:#F1EAFE,stroke:#8B63C7,color:#483071
+    classDef reporting fill:#E5F5EF,stroke:#399978,color:#235D49
+    classDef automation fill:#FFF1DC,stroke:#D49A37,color:#805A1F
+
+    class A,B,C,D source
+    class E vault
+    class F,G,H reporting
+    class I automation
 ```
 
 The reporting layer is deliberately **hybrid**: sales measures come from cleaned transaction records; the shared model also joins Vault Hubs, the Invoice–Product Link, and the three historized Satellites. All six marts read from `int_vault_sales`. Historical attributes and ambiguity flags are exposed through this shared model; original transaction values remain authoritative for sales aggregation. The Invoice–Customer Link is modeled in the Vault but is not directly traversed by `int_vault_sales`.
@@ -95,6 +87,17 @@ The reporting layer is deliberately **hybrid**: sales measures come from cleaned
 - Reconciled Snowflake load history with the source files and ingestion audit evidence.
 
 **Operational scope:** Routine duplicate-file detection and failure reporting are implemented. Interrupted-load recovery, changed-file handling, and concurrent runs have not been comprehensively fault-tested.
+
+<p align="center">
+  <img src="docs/screenshots/02_ingestion.png" alt="Snowflake raw transaction counts by source period" width="690">
+</p>
+<p align="center"><em>Snowflake RAW ingestion: 525,461 and 541,910 records loaded across the two source periods, totaling 1,067,371.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/05_ingestion_audit.png" alt="Ingestion audit entries with skipped and failed statuses" width="660">
+</p>
+<p align="center"><em>Ingestion audit trail showing duplicate-file skips and a recorded failure; these records demonstrate monitoring, not automatic recovery.</em></p>
+
 
 #### 2. Staging and source-aware deduplication
 
@@ -120,6 +123,12 @@ Implemented **three Hubs**, **two Links**, and **three historized Satellites** w
 
 The models have been checked for version-key uniqueness, Link-to-Hub referential integrity, and unchanged-input incremental rerun stability. Historical product observations also received targeted completeness and ambiguity checks.
 
+<p align="center">
+  <img src="docs/screenshots/03_data_vault.png" alt="Snowflake CI schema showing deployed Data Vault models and marts" width="520">
+</p>
+<p align="center"><em>Snowflake CI schema: three Hubs, two Links, three Satellites, six marts, transaction-detail table, and reporting views.</em></p>
+
+
 **Historical change-detection edge case:** Product observations can have different descriptions at the **same recorded timestamp**. Ordering by timestamp and hash alone is deterministic but cannot establish which description was truly first. The original `LAG()` filter could silently discard a distinct simultaneous observation when it matched the previous hash.
 
 I corrected the incremental Product Satellite rule to preserve **all distinct descriptions at conflicting timestamps** while retaining ordinary change detection elsewhere. Verification in the isolated CI schema showed:
@@ -133,6 +142,12 @@ I corrected the incremental Product Satellite rule to preserve **all distinct de
 | Customer / invoice history ambiguity flags | **0 / 0** |
 
 **Engineering decision:** Preserve every distinct source observation and do not invent chronology for same-timestamp conflicts. Historical lookups expose ambiguity flags and leave ambiguous historical attributes unset. The original description recorded on each transaction is preserved for sales reporting. The 872 flagged lines are not removed from sales totals.
+
+<p align="center">
+  <img src="docs/screenshots/08_historical_integrity.png" alt="Historical ambiguity flag counts from the reporting view" width="650">
+</p>
+<p align="center"><em>Historical reporting flags 872 transaction lines with ambiguous product history; customer and invoice ambiguity counts are zero.</em></p>
+
 
 The history timestamps reflect recorded source observations; they do not independently establish the actual moment an upstream product attribute changed. Controlled late-arrival and A → B → A reversion scenarios remain to be tested.
 
@@ -151,6 +166,12 @@ The `vault_sales_lines` transaction-detail model preserves repeated transaction-
 
 Historical Satellite lookups select the applicable recorded period without multiplying transaction rows. If multiple distinct versions exist at the same effective timestamp, the output flags that historical ambiguity rather than selecting a description as fact.
 
+<p align="center">
+  <img src="docs/screenshots/04_analytics_marts.png" alt="Monthly sales mart output for the top three grossing months" width="820">
+</p>
+<p align="center"><em>Monthly sales mart: aggregated transaction volumes, invoice counts, gross sales, cancellation amounts, and net sales.</em></p>
+
+
 #### 5. Automated validation and CI
 
 - Implemented dbt tests for business keys, relationships, and model quality.
@@ -167,6 +188,17 @@ Historical Satellite lookups select the applicable recorded period without multi
 | Gross sales | **£20,533,741.90** |
 
 These totals were preserved after the Satellite-to-reporting integration and historical conflict correction. The two configured GitHub Actions jobs passed.
+
+<p align="center">
+  <img src="docs/screenshots/07_reconciliation.png" alt="Staging versus Vault reporting transaction and net sales reconciliation" width="700">
+</p>
+<p align="center"><em>Cleaned staging and Vault-integrated reporting reconcile to 1,044,848 lines and £18,909,762.10 net sales.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/06_github_actions_ci.png" alt="Successful GitHub Actions CI workflow with both dbt jobs passing" width="550">
+</p>
+<p align="center"><em>GitHub Actions CI: offline dbt validation and isolated Snowflake-backed model builds/tests both passed.</em></p>
+
 
 ### Ingestion and data-quality observations
 
