@@ -21,15 +21,20 @@ WITH observations AS (
       AND invoice_date IS NOT NULL
 ),
 
+
 changes AS (
     SELECT
         *,
         LAG(hashdiff) OVER (
             PARTITION BY product_hk
             ORDER BY effective_from, hashdiff
-        ) AS previous_hashdiff
+        ) AS previous_hashdiff,
+        COUNT(*) OVER (
+            PARTITION BY product_hk, effective_from
+        ) AS observations_at_timestamp
     FROM observations
 ),
+
 
 versions AS (
     SELECT
@@ -50,7 +55,9 @@ versions AS (
         'UCI_ONLINE_RETAIL_II' AS record_source
     FROM changes
     WHERE previous_hashdiff IS NULL
-       OR hashdiff <> previous_hashdiff
+    OR hashdiff <> previous_hashdiff
+    OR observations_at_timestamp > 1
+
 )
 
 SELECT *
