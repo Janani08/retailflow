@@ -13,22 +13,40 @@
 
 ## RetailFlow in a Nutshell
 
-I built **RetailFlow**, an end-to-end retail data pipeline that ingests more than one million transactions into Snowflake, cleans overlapping source data, and models business entities and their history using **dbt and Data Vault 2.0**. A shared reporting layer integrates transaction measures with Vault Hubs, Links, and historized Satellites to serve **six analytics marts**. Automated ingestion monitoring, reconciliation checks, and GitHub Actions CI support the pipeline.
+**RetailFlow** is an end-to-end retail data engineering pipeline built to transform raw, fragmented transactional data into reliable, well-structured, analytics-ready datasets. It combines automated Python ingestion, Snowflake, dbt, and Data Vault 2.0 to manage data quality, preserve historical information, and deliver consistent data for downstream analysis and reporting. Processing over one million retail transactions, the pipeline provides six integrated analytics marts, supported by automated validation, financial reconciliation, ingestion monitoring, and GitHub Actions CI.
 
 <table>
-<tr>
-<td align="center" width="33%"><strong>1,067,371</strong><br><sub>Raw transactions ingested</sub></td>
-<td align="center" width="33%"><strong>22,523</strong><br><sub>Verified cross-file duplicates excluded</sub></td>
-<td align="center" width="33%"><strong>1,044,848</strong><br><sub>Curated transaction lines</sub></td>
-</tr>
-<tr>
-<td align="center"><strong>3 Hubs · 2 Links · 3 Satellites</strong><br><sub>Incremental Data Vault 2.0</sub></td>
-<td align="center"><strong>6 analytics marts</strong><br><sub>Shared Vault-integrated reporting layer</sub></td>
-<td align="center"><strong>GitHub Actions CI</strong><br><sub>Automated dbt builds and tests in Snowflake</sub></td>
-</tr>
+  <tr>
+    <td align="center" width="33%">
+      <h3>1.07M Records</h3>
+      Python-to-Snowflake ingestion
+    </td>
+    <td align="center" width="33%">
+      <h3>Data Vault 2.0</h3>
+      3 Hubs · 2 Links · 3 Historized Satellites
+    </td>
+    <td align="center">
+      <h3>6 Analytics Marts</h3>
+      Vault-integrated reporting
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <h3>End-to-End ELT</h3>
+      Python · Snowflake · dbt · analytics delivery
+    </td>
+    <td align="center">
+      <h3>Automated CI</h3>
+      GitHub Actions · Snowflake-backed dbt testing
+    </td>
+    <td align="center">
+      <h3>Data Reliability</h3>
+      Historical integrity · reconciliation · ingestion auditing
+    </td>
+  </tr>
 </table>
 
-**Delivered:** Python-to-Snowflake ingestion · source-aware deduplication · incremental historical modeling · reconciled sales reporting · ingestion audit logging · automated data quality checks
+**Engineering Highlights:** Automated bulk ingestion with SHA-256 file tracking and audit logging · Source-aware deduplication with transaction preservation · Incremental Data Vault 2.0 modeling with historical change detection · Ambiguity-aware historical reporting · Automated data quality testing and financial reconciliation · Isolated Snowflake CI builds
 
 ---
 
